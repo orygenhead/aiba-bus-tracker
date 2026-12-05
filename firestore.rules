@@ -1,0 +1,515 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Identity, Verification & Path Hardening Helpers
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapSuperAdmin() {
+      return isVerified() && request.auth.token.email == 'azmainvai420@gmail.com';
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function userExists() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+
+    function userData() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isApproved() {
+      return isVerified() && (
+        isBootstrapSuperAdmin() ||
+        (userExists() && userData().approvalStatus == 'approved')
+      );
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && (
+        isBootstrapSuperAdmin() ||
+        (userExists() && userData().approvalStatus == 'approved' && userData().role == 'super_admin')
+      );
+    }
+
+    function isTransportAdmin() {
+      return isVerified() && userExists() && userData().approvalStatus == 'approved' && userData().role == 'transport_admin';
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || isTransportAdmin();
+    }
+
+    function isDriver() {
+      return isApproved() && userExists() && userData().role == 'driver';
+    }
+
+    function isStudent() {
+      return isApproved() && userExists() && userData().role == 'student';
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNullableString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints
+    // =========================================================================
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'approvalStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'requestedRole', 'approvalStatus', 'studentId', 'department', 'phone', 'assignedBusId', 'assignedRouteId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isOptionalString(data, 'photoURL', 500)
+        && data.role in ['super_admin', 'transport_admin', 'driver', 'student']
+        && (!('requestedRole' in data) || data.requestedRole in ['student', 'driver'])
+        && data.approvalStatus in ['pending', 'approved', 'rejected', 'suspended']
+        && isOptionalString(data, 'studentId', 40)
+        && isOptionalString(data, 'department', 80)
+        && isOptionalString(data, 'phone', 30)
+        && isOptionalNullableString(data, 'assignedBusId', 128)
+        && isOptionalNullableString(data, 'assignedRouteId', 128)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBus(data) {
+      return data.keys().hasAll(['busNumber', 'registrationPlate', 'model', 'capacity', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['busNumber', 'registrationPlate', 'model', 'capacity', 'status', 'assignedDriverUid', 'assignedRouteId', 'createdAt', 'updatedAt'])
+        && data.busNumber is string && data.busNumber.size() >= 1 && data.busNumber.size() <= 32
+        && data.registrationPlate is string && data.registrationPlate.size() >= 1 && data.registrationPlate.size() <= 32
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && (data.capacity is int || data.capacity is float) && data.capacity >= 1 && data.capacity <= 200
+        && data.status in ['active', 'maintenance', 'inactive', 'breakdown']
+        && isOptionalNullableString(data, 'assignedDriverUid', 128)
+        && isOptionalNullableString(data, 'assignedRouteId', 128)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDriver(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'licenseNumber', 'phone', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'licenseNumber', 'phone', 'assignedBusId', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.licenseNumber is string && data.licenseNumber.size() >= 1 && data.licenseNumber.size() <= 50
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 30
+        && isOptionalNullableString(data, 'assignedBusId', 128)
+        && data.status in ['on_duty', 'off_duty', 'on_leave']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoute(data) {
+      return data.keys().hasAll(['code', 'name', 'originName', 'destinationName', 'stopIds', 'scheduleTimes', 'estimatedDurationMins', 'distanceKm', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'originName', 'destinationName', 'stopIds', 'scheduleTimes', 'estimatedDurationMins', 'distanceKm', 'active', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 20
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.originName is string && data.originName.size() >= 1 && data.originName.size() <= 100
+        && data.destinationName is string && data.destinationName.size() >= 1 && data.destinationName.size() <= 100
+        && data.stopIds is list && data.stopIds.size() <= 40 && (data.stopIds.size() == 0 || (data.stopIds[0] is string && data.stopIds[0].size() <= 128))
+        && data.scheduleTimes is list && data.scheduleTimes.size() <= 20 && (data.scheduleTimes.size() == 0 || (data.scheduleTimes[0] is string && data.scheduleTimes[0].size() <= 20))
+        && (data.estimatedDurationMins is int || data.estimatedDurationMins is float) && data.estimatedDurationMins >= 1 && data.estimatedDurationMins <= 600
+        && (data.distanceKm is int || data.distanceKm is float) && data.distanceKm >= 0.1 && data.distanceKm <= 500
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStop(data) {
+      return data.keys().hasAll(['name', 'routeId', 'sequence', 'latitude', 'longitude', 'scheduledOffsetMins', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'landmark', 'routeId', 'sequence', 'latitude', 'longitude', 'scheduledOffsetMins', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && isOptionalString(data, 'landmark', 150)
+        && isValidId(data.routeId)
+        && (data.sequence is int || data.sequence is float) && data.sequence >= 1 && data.sequence <= 100
+        && (data.latitude is int || data.latitude is float) && data.latitude >= -90 && data.latitude <= 90
+        && (data.longitude is int || data.longitude is float) && data.longitude >= -180 && data.longitude <= 180
+        && (data.scheduledOffsetMins is int || data.scheduledOffsetMins is float) && data.scheduledOffsetMins >= 0 && data.scheduledOffsetMins <= 600
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTrip(data) {
+      return data.keys().hasAll(['busId', 'busNumber', 'routeId', 'routeName', 'driverUid', 'driverName', 'scheduledDeparture', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['busId', 'busNumber', 'routeId', 'routeName', 'driverUid', 'driverName', 'scheduledDeparture', 'status', 'startedAt', 'endedAt', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.busId)
+        && data.busNumber is string && data.busNumber.size() >= 1 && data.busNumber.size() <= 32
+        && isValidId(data.routeId)
+        && data.routeName is string && data.routeName.size() >= 1 && data.routeName.size() <= 120
+        && isValidId(data.driverUid)
+        && data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 100
+        && data.scheduledDeparture is string && data.scheduledDeparture.size() >= 1 && data.scheduledDeparture.size() <= 20
+        && data.status in ['scheduled', 'active', 'completed', 'cancelled', 'emergency']
+        && (!('startedAt' in data) || data.startedAt == null || isValidTimestamp(data.startedAt))
+        && (!('endedAt' in data) || data.endedAt == null || isValidTimestamp(data.endedAt))
+        && isOptionalString(data, 'notes', 500)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLiveLocation(data, busId) {
+      return data.keys().hasAll(['busId', 'busNumber', 'tripId', 'routeId', 'driverUid', 'latitude', 'longitude', 'accuracy', 'status', 'recordedAt'])
+        && data.keys().hasOnly(['busId', 'busNumber', 'tripId', 'routeId', 'driverUid', 'latitude', 'longitude', 'speed', 'heading', 'accuracy', 'status', 'recordedAt'])
+        && data.busId is string && data.busId == busId && isValidId(data.busId)
+        && data.busNumber is string && data.busNumber.size() >= 1 && data.busNumber.size() <= 32
+        && isValidId(data.tripId)
+        && isValidId(data.routeId)
+        && isValidId(data.driverUid)
+        && (data.latitude is int || data.latitude is float) && data.latitude >= -90 && data.latitude <= 90
+        && (data.longitude is int || data.longitude is float) && data.longitude >= -180 && data.longitude <= 180
+        && (!('speed' in data) || data.speed == null || ((data.speed is int || data.speed is float) && data.speed >= 0 && data.speed <= 250))
+        && (!('heading' in data) || data.heading == null || ((data.heading is int || data.heading is float) && data.heading >= 0 && data.heading <= 360))
+        && (data.accuracy is int || data.accuracy is float) && data.accuracy >= 0 && data.accuracy <= 50000
+        && data.status in ['live', 'gps_unavailable', 'offline']
+        && isValidTimestamp(data.recordedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'message', 'severity', 'targetRole', 'createdByUid', 'createdByName', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'message', 'severity', 'targetRole', 'routeId', 'createdByUid', 'createdByName', 'active', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.severity in ['info', 'warning', 'urgent']
+        && data.targetRole in ['all', 'student', 'driver']
+        && isOptionalNullableString(data, 'routeId', 128)
+        && isValidId(data.createdByUid)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientRole', 'type', 'title', 'message', 'senderUid', 'senderName', 'read', 'createdAt'])
+        && data.keys().hasOnly(['recipientUid', 'recipientRole', 'type', 'title', 'message', 'busId', 'tripId', 'senderUid', 'senderName', 'read', 'createdAt'])
+        && isOptionalNullableString(data, 'recipientUid', 128)
+        && data.recipientRole in ['all', 'student', 'driver', 'admin']
+        && data.type in ['emergency', 'breakdown', 'trip_update', 'approval', 'announcement']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && isOptionalNullableString(data, 'busId', 128)
+        && isOptionalNullableString(data, 'tripId', 128)
+        && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && data.read is bool
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'actorRole', 'action', 'targetCollection', 'targetId', 'details', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorEmail', 'actorRole', 'action', 'targetCollection', 'targetId', 'details', 'createdAt'])
+        && isValidId(data.actorUid)
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 254
+        && data.actorRole in ['super_admin', 'transport_admin', 'driver', 'student']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 100
+        && data.targetCollection is string && data.targetCollection.size() >= 1 && data.targetCollection.size() <= 64
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.details is string && data.details.size() <= 1000
+        && isValidTimestamp(data.createdAt);
+    }
+
+    // =========================================================================
+    // Collection Rules (Ordered: Auth -> Static Validation -> Relational DB Checks)
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapSuperAdmin() && isOwner(userId) && incoming().role == 'super_admin' && incoming().approvalStatus == 'approved') ||
+          (isOwner(userId) && incoming().email == request.auth.token.email && incoming().role == 'student' && incoming().approvalStatus == 'pending' && !('assignedBusId' in incoming()) && !('assignedRouteId' in incoming())) ||
+          isAdmin()
+        );
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isTransportAdmin()
+            && existing().role != 'super_admin'
+            && incoming().role in ['student', 'driver']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approvalStatus', 'assignedBusId', 'assignedRouteId', 'updatedAt'])) ||
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().approvalStatus == existing().approvalStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'studentId', 'department', 'phone', 'requestedRole', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    match /buses/{busId} {
+      allow get: if isValidId(busId) && isApproved();
+      allow list: if isApproved();
+      allow create: if isVerified()
+        && isValidId(busId)
+        && isValidBus(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified()
+        && isValidId(busId)
+        && isValidBus(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isDriver() && existing().assignedDriverUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().status in ['active', 'breakdown'])
+        );
+      allow delete: if isValidId(busId) && isAdmin();
+    }
+
+    match /drivers/{driverId} {
+      allow get: if isValidId(driverId) && (isAdmin() || (isDriver() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.uid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(driverId)
+        && isValidDriver(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified()
+        && isValidId(driverId)
+        && isValidDriver(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isDriver() && existing().uid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'phone', 'updatedAt']))
+        );
+      allow delete: if isValidId(driverId) && isAdmin();
+    }
+
+    match /routes/{routeId} {
+      allow get: if isValidId(routeId) && isApproved();
+      allow list: if isApproved();
+      allow create: if isVerified()
+        && isValidId(routeId)
+        && isValidRoute(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified()
+        && isValidId(routeId)
+        && isValidRoute(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(routeId) && isAdmin();
+    }
+
+    match /stops/{stopId} {
+      allow get: if isValidId(stopId) && isApproved();
+      allow list: if isApproved();
+      allow create: if isVerified()
+        && isValidId(stopId)
+        && isValidStop(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && exists(/databases/$(database)/documents/routes/$(incoming().routeId));
+      allow update: if isVerified()
+        && isValidId(stopId)
+        && isValidStop(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && exists(/databases/$(database)/documents/routes/$(incoming().routeId));
+      allow delete: if isValidId(stopId) && isAdmin();
+    }
+
+    match /trips/{tripId} {
+      allow get: if isValidId(tripId) && isApproved();
+      allow list: if isApproved();
+      allow create: if isVerified()
+        && isValidId(tripId)
+        && isValidTrip(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && exists(/databases/$(database)/documents/buses/$(incoming().busId))
+        && exists(/databases/$(database)/documents/routes/$(incoming().routeId));
+      allow update: if isVerified()
+        && isValidId(tripId)
+        && isValidTrip(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isDriver()
+            && existing().driverUid == request.auth.uid
+            && existing().status in ['scheduled', 'active', 'emergency']
+            && incoming().busId == existing().busId
+            && incoming().routeId == existing().routeId
+            && incoming().driverUid == existing().driverUid
+            && incoming().scheduledDeparture == existing().scheduledDeparture
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startedAt', 'endedAt', 'notes', 'updatedAt'])
+            && (
+              (existing().status == 'scheduled' && incoming().status == 'active') ||
+              (existing().status == 'active' && incoming().status in ['active', 'completed', 'emergency']) ||
+              (existing().status == 'emergency' && incoming().status in ['emergency', 'completed'])
+            ))
+        );
+      allow delete: if isValidId(tripId) && isAdmin();
+    }
+
+    match /liveLocations/{busId} {
+      allow get: if isValidId(busId) && isApproved();
+      allow list: if isApproved();
+
+      allow create, update: if isVerified()
+        && isValidId(busId)
+        && isValidLiveLocation(incoming(), busId)
+        && incoming().driverUid == request.auth.uid
+        && incoming().recordedAt == request.time
+        && isDriver()
+        && exists(/databases/$(database)/documents/trips/$(incoming().tripId))
+        && get(/databases/$(database)/documents/trips/$(incoming().tripId)).data.driverUid == request.auth.uid
+        && get(/databases/$(database)/documents/trips/$(incoming().tripId)).data.busId == busId
+        && get(/databases/$(database)/documents/trips/$(incoming().tripId)).data.status in ['active', 'emergency'];
+
+      allow delete: if isValidId(busId) && isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isApproved();
+      allow list: if isApproved();
+      allow create: if isVerified()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isApproved() && (
+          existing().recipientUid == request.auth.uid ||
+          existing().recipientRole == 'all' ||
+          (isStudent() && existing().recipientRole == 'student') ||
+          (isDriver() && existing().recipientRole == 'driver')
+        ))
+      );
+
+      allow list: if isAdmin() || (
+        isApproved() && (
+          resource.data.recipientUid == request.auth.uid ||
+          resource.data.recipientRole == 'all' ||
+          resource.data.recipientRole == userData().role
+        )
+      );
+
+      allow create: if isVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().senderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (isDriver()
+            && incoming().recipientRole in ['admin', 'all', 'student']
+            && incoming().type in ['emergency', 'breakdown', 'trip_update'])
+        );
+
+      allow update: if isVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().senderUid == existing().senderUid
+        && (
+          isAdmin() ||
+          (isApproved()
+            && existing().recipientUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+        );
+
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (isBootstrapSuperAdmin() && incoming().actorRole == 'super_admin') ||
+          (isApproved() && incoming().actorRole == userData().role)
+        );
+      allow update, delete: if false;
+    }
+  }
+}

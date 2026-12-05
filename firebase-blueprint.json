@@ -1,0 +1,584 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "AIBA institutional account profile, role assignment, and admin-controlled approval status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "transport_admin", "driver", "student"]
+        },
+        "requestedRole": {
+          "type": "string",
+          "enum": ["student", "driver"]
+        },
+        "approvalStatus": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "suspended"]
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "assignedBusId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedRouteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "Bus": {
+      "title": "Bus",
+      "description": "Campus transport vehicle registered in the AIBA CONVOY fleet.",
+      "type": "object",
+      "properties": {
+        "busNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "registrationPlate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "capacity": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "maintenance", "inactive", "breakdown"]
+        },
+        "assignedDriverUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedRouteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["busNumber", "registrationPlate", "model", "capacity", "status", "createdAt", "updatedAt"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Driver operational record with license and contact metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "licenseNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "assignedBusId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["on_duty", "off_duty", "on_leave"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "licenseNumber", "phone", "status", "createdAt", "updatedAt"]
+    },
+    "Route": {
+      "title": "Route",
+      "description": "Official AIBA campus bus route definition and schedule.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "originName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "destinationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "stopIds": {
+          "type": "array"
+        },
+        "scheduleTimes": {
+          "type": "array"
+        },
+        "estimatedDurationMins": {
+          "type": "number"
+        },
+        "distanceKm": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "name", "originName", "destinationName", "stopIds", "scheduleTimes", "estimatedDurationMins", "distanceKm", "active", "createdAt", "updatedAt"]
+    },
+    "Stop": {
+      "title": "Stop",
+      "description": "Geolocated boarding point along an AIBA campus route.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "landmark": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "routeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sequence": {
+          "type": "number"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "scheduledOffsetMins": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "routeId", "sequence", "latitude", "longitude", "scheduledOffsetMins", "createdAt", "updatedAt"]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "Scheduled or active bus trip assigned to a specific driver, bus, and route.",
+      "type": "object",
+      "properties": {
+        "busId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "busNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "routeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "routeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "driverUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "driverName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "scheduledDeparture": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["scheduled", "active", "completed", "cancelled", "emergency"]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["busId", "busNumber", "routeId", "routeName", "driverUid", "driverName", "scheduledDeparture", "status", "createdAt", "updatedAt"]
+    },
+    "LiveLocation": {
+      "title": "LiveLocation",
+      "description": "Real-time GPS telemetry document keyed by busId.",
+      "type": "object",
+      "properties": {
+        "busId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "busNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "routeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "driverUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "speed": {
+          "type": "number"
+        },
+        "heading": {
+          "type": "number"
+        },
+        "accuracy": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["live", "gps_unavailable", "offline"]
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["busId", "busNumber", "tripId", "routeId", "driverUid", "latitude", "longitude", "accuracy", "status", "recordedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official campus transport service notice published by admins.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["info", "warning", "urgent"]
+        },
+        "targetRole": {
+          "type": "string",
+          "enum": ["all", "student", "driver"]
+        },
+        "routeId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "message", "severity", "targetRole", "createdByUid", "createdByName", "active", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Targeted user notifications and driver emergency/breakdown incident reports.",
+      "type": "object",
+      "properties": {
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recipientRole": {
+          "type": "string",
+          "enum": ["all", "student", "driver", "admin"]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["emergency", "breakdown", "trip_update", "approval", "announcement"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "busId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tripId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["recipientRole", "type", "title", "message", "senderUid", "senderName", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and security audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["super_admin", "transport_admin", "driver", "student"]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "targetCollection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["actorUid", "actorEmail", "actorRole", "action", "targetCollection", "targetId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "AIBA user accounts, roles, and approval state."
+    },
+    "/buses/{busId}": {
+      "schema": { "$ref": "#/entities/Bus" },
+      "description": "Registered fleet buses."
+    },
+    "/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/Driver" },
+      "description": "Driver profile and license records."
+    },
+    "/routes/{routeId}": {
+      "schema": { "$ref": "#/entities/Route" },
+      "description": "Authorized campus bus routes."
+    },
+    "/stops/{stopId}": {
+      "schema": { "$ref": "#/entities/Stop" },
+      "description": "Geolocated route stops."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Scheduled and active trips assigned to drivers."
+    },
+    "/liveLocations/{busId}": {
+      "schema": { "$ref": "#/entities/LiveLocation" },
+      "description": "Latest live GPS telemetry keyed by busId."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Campus transport announcements."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Targeted user notifications and driver emergency/breakdown alerts."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only operational audit logs."
+    }
+  }
+}

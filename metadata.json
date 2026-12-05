@@ -1,0 +1,6 @@
+{
+  "name": "CONVOY — AIBA Campus Transport Operations",
+  "description": "Private campus bus tracking, live GPS fleet telemetry, and transport operations platform for AIBA.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
